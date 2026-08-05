@@ -1,100 +1,112 @@
-name: Build And Deploy Yirentk
+name: Build And Deploy YirenTK 2.0 To Test
 
 on:
   repository_dispatch:
     types:
-      - deploy-from-private
-  workflow_dispatch:
-    inputs:
-      source_repo:
-        description: Source repository to build
-        default: yirentk/yirentk
-        required: true
-        type: string
-      source_ref:
-        description: Git ref to build when source_sha is omitted
-        default: refs/heads/main
-        required: true
-        type: string
-      source_sha:
-        description: Exact commit SHA to build
-        default: ""
-        required: false
-        type: string
+      - deploy-2x-test-from-private
 
 permissions:
   contents: read
 
 concurrency:
-  group: yirentk-build-deploy
+  group: yirentk-2x-test-build-deploy
   cancel-in-progress: false
 
 jobs:
   build-deploy:
     runs-on: ubuntu-latest
+    environment: test
 
     env:
+      EXPECTED_SOURCE_REPO: yirentk/yirentk
+      EXPECTED_SOURCE_REF: refs/heads/develop/2.x
+      EXPECTED_ENVIRONMENT: test
+      EXPECTED_TARGET_DOMAIN: yirentk.askuy.com
+      EXPECTED_TARGET_HOST: 18.141.191.80
+      EXPECTED_BACKEND: kubernetes-k3s
+      K8S_NAMESPACE: yirentk
+      EXPECTED_HOST_PORT: "29011"
       RELEASE_ROOT: release/bundle
       REMOTE_BASE_DIR: /tmp/yirentk-ci
-      K8S_NAMESPACE: yirentk
 
     steps:
-      - name: Resolve source payload
-        id: resolve
-        run: |
-          set -euo pipefail
-
-          if [ "${GITHUB_EVENT_NAME}" = "repository_dispatch" ]; then
-            source_repo='${{ github.event.client_payload.source_repo }}'
-            source_ref='${{ github.event.client_payload.source_ref }}'
-            source_sha='${{ github.event.client_payload.source_sha }}'
-          else
-            source_repo='${{ inputs.source_repo }}'
-            source_ref='${{ inputs.source_ref }}'
-            source_sha='${{ inputs.source_sha }}'
-          fi
-
-          if [ -z "${source_repo}" ]; then
-            echo "source_repo is required" >&2
-            exit 1
-          fi
-
-          checkout_ref="${source_sha:-$source_ref}"
-          if [ -z "${checkout_ref}" ]; then
-            echo "either source_sha or source_ref is required" >&2
-            exit 1
-          fi
-
-          echo "source_repo=${source_repo}" >> "${GITHUB_OUTPUT}"
-          echo "source_ref=${source_ref}" >> "${GITHUB_OUTPUT}"
-          echo "source_sha=${source_sha}" >> "${GITHUB_OUTPUT}"
-          echo "checkout_ref=${checkout_ref}" >> "${GITHUB_OUTPUT}"
-
       - name: Checkout CI repository
         uses: actions/checkout@v4
+
+      - name: Verify source payload contract
+        env:
+          SOURCE_REPO: ${{ github.event.client_payload.source_repo }}
+          SOURCE_REF: ${{ github.event.client_payload.source_ref }}
+          SOURCE_SHA: ${{ github.event.client_payload.source_sha }}
+          SOURCE_VERSION: ${{ github.event.client_payload.source_version }}
+          DEPLOY_ENVIRONMENT: ${{ github.event.client_payload.environment }}
+          TARGET_DOMAIN: ${{ github.event.client_payload.target_domain }}
+          TARGET_HOST: ${{ github.event.client_payload.target_host }}
+          DEPLOYMENT_BACKEND: ${{ github.event.client_payload.backend }}
+          TARGET_NAMESPACE: ${{ github.event.client_payload.namespace }}
+          TARGET_HOST_PORT: ${{ github.event.client_payload.host_port }}
+        run: |
+          set -euo pipefail
+          deploy/scripts/verify-source-contract.sh \
+            "$SOURCE_REPO" \
+            "$SOURCE_REF" \
+            "$SOURCE_SHA" \
+            "$SOURCE_VERSION" \
+            "$DEPLOY_ENVIRONMENT" \
+            "$TARGET_DOMAIN" \
+            "$TARGET_HOST" \
+            "$DEPLOYMENT_BACKEND" \
+            "$TARGET_NAMESPACE" \
+            "$TARGET_HOST_PORT"
 
       - name: Checkout source repository
         uses: actions/checkout@v4
         with:
-          repository: ${{ steps.resolve.outputs.source_repo }}
-          ref: ${{ steps.resolve.outputs.checkout_ref }}
+          repository: yirentk/yirentk
+          ref: ${{ github.event.client_payload.source_sha }}
           token: ${{ secrets.YIRENTK_SOURCE_REPO_TOKEN }}
           path: source
-          fetch-depth: 1
+          fetch-depth: 0
 
-      - name: Capture source revision
+      - name: Verify checked-out source revision
         id: revision
+        env:
+          REQUESTED_SHA: ${{ github.event.client_payload.source_sha }}
+          REQUESTED_VERSION: ${{ github.event.client_payload.source_version }}
         run: |
           set -euo pipefail
           actual_sha=$(git -C source rev-parse HEAD)
+          actual_version=$(tr -d '\r\n' < source/VERSION)
+
+          [ "$actual_sha" = "$REQUESTED_SHA" ] || { echo "checked-out SHA mismatch" >&2; exit 1; }
+          [ "$actual_version" = "$REQUESTED_VERSION" ] || { echo "checked-out VERSION mismatch" >&2; exit 1; }
+          [[ "$actual_version" =~ ^2\.0\.0-(dev\.(0|[1-9][0-9]*)|rc\.(0|[1-9][0-9]*))$ ]] || {
+            echo "VERSION must be 2.0.0-dev.N or 2.0.0-rc.N" >&2
+            exit 1
+          }
+
+          git -C source fetch --no-tags origin develop/2.x:refs/remotes/origin/develop/2.x
+          (cd source && git merge-base --is-ancestor "$actual_sha" refs/remotes/origin/develop/2.x) || {
+            echo "source SHA is not reachable from develop/2.x" >&2
+            exit 1
+          }
+
           short_sha=$(git -C source rev-parse --short=12 HEAD)
           image_ref="docker.io/library/yirentk:${actual_sha}"
           remote_dir="${REMOTE_BASE_DIR}/${actual_sha}"
 
-          echo "actual_sha=${actual_sha}" >> "${GITHUB_OUTPUT}"
-          echo "short_sha=${short_sha}" >> "${GITHUB_OUTPUT}"
-          echo "image_ref=${image_ref}" >> "${GITHUB_OUTPUT}"
-          echo "remote_dir=${remote_dir}" >> "${GITHUB_OUTPUT}"
+          echo "actual_sha=${actual_sha}" >> "$GITHUB_OUTPUT"
+          echo "actual_version=${actual_version}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${short_sha}" >> "$GITHUB_OUTPUT"
+          echo "image_ref=${image_ref}" >> "$GITHUB_OUTPUT"
+          echo "remote_dir=${remote_dir}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify fixed test server variables
+        run: |
+          set -euo pipefail
+          [ '${{ vars.YIRENTK_SERVER_HOST }}' = '18.141.191.80' ] || { echo 'YIRENTK_SERVER_HOST must equal 18.141.191.80' >&2; exit 1; }
+          [ '${{ vars.YIRENTK_SERVER_USER }}' = 'ubuntu' ] || { echo 'YIRENTK_SERVER_USER must equal ubuntu' >&2; exit 1; }
+          [ '${{ vars.YIRENTK_HOST_PORT }}' = '29011' ] || { echo 'YIRENTK_HOST_PORT must equal 29011' >&2; exit 1; }
 
       - name: Setup Go
         uses: actions/setup-go@v5
@@ -115,15 +127,15 @@ jobs:
       - name: Build image archive
         run: |
           set -euo pipefail
-          mkdir -p "${RELEASE_ROOT}"
+          mkdir -p "$RELEASE_ROOT"
 
           docker build \
-            --tag "${{ steps.revision.outputs.image_ref }}" \
+            --tag '${{ steps.revision.outputs.image_ref }}' \
             source
 
           docker save \
-            --output "${RELEASE_ROOT}/yirentk-image.tar" \
-            "${{ steps.revision.outputs.image_ref }}"
+            --output "$RELEASE_ROOT/yirentk-image.tar" \
+            '${{ steps.revision.outputs.image_ref }}'
 
       - name: Render deployment bundle
         env:
@@ -138,19 +150,19 @@ jobs:
           set -euo pipefail
 
           if [ -z "${SERVER_HOST:-}" ] || [ -z "${HOST_PORT:-}" ] || [ -z "${AUTH_SECRET:-}" ] || [ -z "${DATABASE_DSN:-}" ] || [ -z "${MODEL_BASE_URL:-}" ] || [ -z "${MODEL_API_KEY:-}" ]; then
-            echo "missing YIRENTK_SERVER_HOST, YIRENTK_HOST_PORT, YIRENTK_AUTH_SECRET, YIRENTK_DATABASE_DSN, YIRENTK_MODEL_BASE_URL, or YIRENTK_MODEL_API_KEY" >&2
+            echo "missing required test deployment configuration" >&2
             exit 1
           fi
 
           ./deploy/scripts/render-bundle.sh \
-            "${RELEASE_ROOT}" \
-            "${IMAGE_REF}" \
-            "${SERVER_HOST}" \
-            "${HOST_PORT}" \
-            "${AUTH_SECRET}" \
-            "${DATABASE_DSN}" \
-            "${MODEL_BASE_URL}" \
-            "${MODEL_API_KEY}"
+            "$RELEASE_ROOT" \
+            "$IMAGE_REF" \
+            "$SERVER_HOST" \
+            "$HOST_PORT" \
+            "$AUTH_SECRET" \
+            "$DATABASE_DSN" \
+            "$MODEL_BASE_URL" \
+            "$MODEL_API_KEY"
 
       - name: Install SSH key
         env:
@@ -163,52 +175,53 @@ jobs:
             exit 1
           fi
 
-          mkdir -p "${HOME}/.ssh"
-          chmod 700 "${HOME}/.ssh"
-          printf '%s\n' "${DEPLOY_KEY}" > "${HOME}/.ssh/id_rsa"
-          chmod 600 "${HOME}/.ssh/id_rsa"
-          ssh-keyscan -H "${{ vars.YIRENTK_SERVER_HOST }}" >> "${HOME}/.ssh/known_hosts"
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_KEY" > "$HOME/.ssh/id_rsa"
+          chmod 600 "$HOME/.ssh/id_rsa"
+          ssh-keyscan -H '${{ vars.YIRENTK_SERVER_HOST }}' >> "$HOME/.ssh/known_hosts"
 
       - name: Upload deployment bundle
         run: |
           set -euo pipefail
-          ssh "${{ vars.YIRENTK_SERVER_USER }}@${{ vars.YIRENTK_SERVER_HOST }}" \
+          ssh '${{ vars.YIRENTK_SERVER_USER }}@${{ vars.YIRENTK_SERVER_HOST }}' \
             "mkdir -p '${{ steps.revision.outputs.remote_dir }}'"
 
-          scp "${RELEASE_ROOT}/yirentk-image.tar" \
-              "${RELEASE_ROOT}/config.toml" \
-              "${RELEASE_ROOT}/deployment.yaml" \
-              "${RELEASE_ROOT}/namespace.yaml" \
-              "${RELEASE_ROOT}/pvc.yaml" \
-              "${RELEASE_ROOT}/service.yaml" \
-              "${RELEASE_ROOT}/remote-apply.sh" \
-              "${{ vars.YIRENTK_SERVER_USER }}@${{ vars.YIRENTK_SERVER_HOST }}:${{ steps.revision.outputs.remote_dir }}/"
+          scp "$RELEASE_ROOT/yirentk-image.tar" \
+              "$RELEASE_ROOT/config.toml" \
+              "$RELEASE_ROOT/deployment.yaml" \
+              "$RELEASE_ROOT/namespace.yaml" \
+              "$RELEASE_ROOT/pvc.yaml" \
+              "$RELEASE_ROOT/service.yaml" \
+              "$RELEASE_ROOT/remote-apply.sh" \
+              '${{ vars.YIRENTK_SERVER_USER }}@${{ vars.YIRENTK_SERVER_HOST }}:${{ steps.revision.outputs.remote_dir }}/'
 
-      - name: Apply deployment on server
+      - name: Apply deployment on test server
         run: |
           set -euo pipefail
-          ssh "${{ vars.YIRENTK_SERVER_USER }}@${{ vars.YIRENTK_SERVER_HOST }}" \
-            "bash '${{ steps.revision.outputs.remote_dir }}/remote-apply.sh' '${{ steps.revision.outputs.remote_dir }}' '${K8S_NAMESPACE}' '${{ vars.YIRENTK_HOST_PORT }}'"
+          ssh '${{ vars.YIRENTK_SERVER_USER }}@${{ vars.YIRENTK_SERVER_HOST }}' \
+            "bash '${{ steps.revision.outputs.remote_dir }}/remote-apply.sh' '${{ steps.revision.outputs.remote_dir }}' '$K8S_NAMESPACE' '${{ vars.YIRENTK_HOST_PORT }}'"
 
-      - name: Check external health endpoint
+      - name: Check fixed test health endpoint
         id: external_health
-        continue-on-error: true
+        continue-on-error: false
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error \
-            --max-time 10 \
-            "http://${{ vars.YIRENTK_SERVER_HOST }}:${{ vars.YIRENTK_HOST_PORT }}/api/healthz"
+          body=$(curl --fail --silent --show-error --max-time 20 https://yirentk.askuy.com/api/healthz)
+          node -e 'const body=JSON.parse(process.argv[1]); if (body.ok !== true) process.exit(1)' "$body"
 
       - name: Summarize deployment
         run: |
-          cat <<EOF >> "${GITHUB_STEP_SUMMARY}"
-          ## Deployment Complete
-
-          - Source repo: `${{ steps.resolve.outputs.source_repo }}`
-          - Source ref: `${{ steps.resolve.outputs.source_ref }}`
-          - Source sha: `${{ steps.revision.outputs.actual_sha }}`
-          - Image: `${{ steps.revision.outputs.image_ref }}`
-          - Namespace: `${K8S_NAMESPACE}`
-          - URL: `http://${{ vars.YIRENTK_SERVER_HOST }}:${{ vars.YIRENTK_HOST_PORT }}/`
-          - External health: `${{ steps.external_health.outcome }}`
-          EOF
+          {
+            echo "## Test Deployment Complete"
+            echo
+            echo "- Environment: test"
+            echo "- Source repo: yirentk/yirentk"
+            echo "- Source ref: refs/heads/develop/2.x"
+            echo "- Source sha: ${{ steps.revision.outputs.actual_sha }}"
+            echo "- Source version: ${{ steps.revision.outputs.actual_version }}"
+            echo "- Image: ${{ steps.revision.outputs.image_ref }}"
+            echo "- Namespace: $K8S_NAMESPACE"
+            echo "- URL: https://yirentk.askuy.com/"
+            echo "- External health: ${{ steps.external_health.outcome }}"
+          } >> "$GITHUB_STEP_SUMMARY"
