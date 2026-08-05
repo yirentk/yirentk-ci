@@ -23,6 +23,7 @@ jobs:
       EXPECTED_ENVIRONMENT: test
       EXPECTED_TARGET_DOMAIN: yirentk.askuy.com
       EXPECTED_TARGET_HOST: 18.141.191.80
+      EXPECTED_SERVER_USER: ubuntu
       EXPECTED_BACKEND: kubernetes-k3s
       K8S_NAMESPACE: yirentk
       EXPECTED_HOST_PORT: "29011"
@@ -102,11 +103,15 @@ jobs:
           echo "remote_dir=${remote_dir}" >> "$GITHUB_OUTPUT"
 
       - name: Verify fixed test server variables
+        env:
+          CONFIGURED_SERVER_HOST: ${{ vars.YIRENTK_SERVER_HOST }}
+          CONFIGURED_SERVER_USER: ${{ vars.YIRENTK_SERVER_USER }}
+          CONFIGURED_HOST_PORT: ${{ vars.YIRENTK_HOST_PORT }}
         run: |
           set -euo pipefail
-          [ '${{ vars.YIRENTK_SERVER_HOST }}' = '18.141.191.80' ] || { echo 'YIRENTK_SERVER_HOST must equal 18.141.191.80' >&2; exit 1; }
-          [ '${{ vars.YIRENTK_SERVER_USER }}' = 'ubuntu' ] || { echo 'YIRENTK_SERVER_USER must equal ubuntu' >&2; exit 1; }
-          [ '${{ vars.YIRENTK_HOST_PORT }}' = '29011' ] || { echo 'YIRENTK_HOST_PORT must equal 29011' >&2; exit 1; }
+          [ "$CONFIGURED_SERVER_HOST" = "$EXPECTED_TARGET_HOST" ] || { echo 'YIRENTK_SERVER_HOST must equal 18.141.191.80' >&2; exit 1; }
+          [ "$CONFIGURED_SERVER_USER" = "$EXPECTED_SERVER_USER" ] || { echo 'YIRENTK_SERVER_USER must equal ubuntu' >&2; exit 1; }
+          [ "$CONFIGURED_HOST_PORT" = "$EXPECTED_HOST_PORT" ] || { echo 'YIRENTK_HOST_PORT must equal 29011' >&2; exit 1; }
 
       - name: Setup Go
         uses: actions/setup-go@v5
@@ -140,8 +145,8 @@ jobs:
       - name: Render deployment bundle
         env:
           IMAGE_REF: ${{ steps.revision.outputs.image_ref }}
-          SERVER_HOST: ${{ vars.YIRENTK_SERVER_HOST }}
-          HOST_PORT: ${{ vars.YIRENTK_HOST_PORT }}
+          SERVER_HOST: 18.141.191.80
+          HOST_PORT: "29011"
           AUTH_SECRET: ${{ secrets.YIRENTK_AUTH_SECRET }}
           DATABASE_DSN: ${{ secrets.YIRENTK_DATABASE_DSN }}
           MODEL_BASE_URL: ${{ vars.YIRENTK_MODEL_BASE_URL }}
@@ -186,12 +191,12 @@ jobs:
           chmod 700 "$HOME/.ssh"
           printf '%s\n' "$DEPLOY_KEY" > "$HOME/.ssh/id_rsa"
           chmod 600 "$HOME/.ssh/id_rsa"
-          ssh-keyscan -H '${{ vars.YIRENTK_SERVER_HOST }}' >> "$HOME/.ssh/known_hosts"
+          ssh-keyscan -H "$EXPECTED_TARGET_HOST" >> "$HOME/.ssh/known_hosts"
 
       - name: Upload deployment bundle
         run: |
           set -euo pipefail
-          ssh '${{ vars.YIRENTK_SERVER_USER }}@${{ vars.YIRENTK_SERVER_HOST }}' \
+          ssh "$EXPECTED_SERVER_USER@$EXPECTED_TARGET_HOST" \
             "mkdir -p '${{ steps.revision.outputs.remote_dir }}'"
 
           scp "$RELEASE_ROOT/yirentk-image.tar" \
@@ -201,13 +206,13 @@ jobs:
               "$RELEASE_ROOT/pvc.yaml" \
               "$RELEASE_ROOT/service.yaml" \
               "$RELEASE_ROOT/remote-apply.sh" \
-              '${{ vars.YIRENTK_SERVER_USER }}@${{ vars.YIRENTK_SERVER_HOST }}:${{ steps.revision.outputs.remote_dir }}/'
+              "$EXPECTED_SERVER_USER@$EXPECTED_TARGET_HOST:${{ steps.revision.outputs.remote_dir }}/"
 
       - name: Apply deployment on test server
         run: |
           set -euo pipefail
-          ssh '${{ vars.YIRENTK_SERVER_USER }}@${{ vars.YIRENTK_SERVER_HOST }}' \
-            "bash '${{ steps.revision.outputs.remote_dir }}/remote-apply.sh' '${{ steps.revision.outputs.remote_dir }}' '$K8S_NAMESPACE' '${{ vars.YIRENTK_HOST_PORT }}' '${{ steps.revision.outputs.image_ref }}' '${{ steps.revision.outputs.actual_version }}' '${{ steps.revision.outputs.actual_sha }}'"
+          ssh "$EXPECTED_SERVER_USER@$EXPECTED_TARGET_HOST" \
+            "bash '${{ steps.revision.outputs.remote_dir }}/remote-apply.sh' '${{ steps.revision.outputs.remote_dir }}' '$K8S_NAMESPACE' '$EXPECTED_HOST_PORT' '${{ steps.revision.outputs.image_ref }}' '${{ steps.revision.outputs.actual_version }}' '${{ steps.revision.outputs.actual_sha }}'"
 
       - name: Check fixed test health endpoint
         id: external_health

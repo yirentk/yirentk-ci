@@ -31,6 +31,18 @@ const requiredContracts = [
     "fixed test port verification is required",
   ],
   [
+    "CONFIGURED_SERVER_HOST: ${{ vars.YIRENTK_SERVER_HOST }}",
+    "server host variable must be isolated as validation data",
+  ],
+  [
+    "CONFIGURED_SERVER_USER: ${{ vars.YIRENTK_SERVER_USER }}",
+    "server user variable must be isolated as validation data",
+  ],
+  [
+    "CONFIGURED_HOST_PORT: ${{ vars.YIRENTK_HOST_PORT }}",
+    "server port variable must be isolated as validation data",
+  ],
+  [
     "https://yirentk.askuy.com/api/healthz",
     "fixed test health endpoint is required",
   ],
@@ -52,6 +64,17 @@ export function validateWorkflowSource(source) {
   for (const [literal, message] of requiredContracts) {
     if (!source.includes(literal)) {
       throw new Error(message);
+    }
+  }
+
+  for (const name of [
+    "YIRENTK_SERVER_HOST",
+    "YIRENTK_SERVER_USER",
+    "YIRENTK_HOST_PORT",
+  ]) {
+    const expression = `\${{ vars.${name} }}`;
+    if (source.split(expression).length - 1 !== 1) {
+      throw new Error(`${name} must only be read into validation environment data`);
     }
   }
 

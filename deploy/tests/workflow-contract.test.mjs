@@ -54,3 +54,18 @@ test("receiver workflow does not continue after external health failure", () => 
     /health/i,
   );
 });
+
+test("server target variables are read once and never interpolated into run scripts", () => {
+  for (const name of [
+    "YIRENTK_SERVER_HOST",
+    "YIRENTK_SERVER_USER",
+    "YIRENTK_HOST_PORT",
+  ]) {
+    const expression = `\${{ vars.${name} }}`;
+    assert.equal(
+      workflowSource.split(expression).length - 1,
+      1,
+      `${name} must be read exactly once into a validation environment variable`,
+    );
+  }
+});

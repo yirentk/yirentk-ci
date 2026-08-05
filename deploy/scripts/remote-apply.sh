@@ -75,11 +75,11 @@ kubectl apply -f "$release_dir/deployment.yaml"
 kubectl -n "$namespace" rollout status deployment/yirentk --timeout=240s
 
 actual_image=$(kubectl -n "$namespace" get deployment yirentk -o 'jsonpath={.spec.template.spec.containers[?(@.name=="yirentk")].image}')
-actual_sha=$(kubectl -n "$namespace" get deployment yirentk -o "jsonpath={.metadata.annotations['yirentk\.dev/source-sha']}")
-actual_version=$(kubectl -n "$namespace" get deployment yirentk -o "jsonpath={.metadata.annotations['yirentk\.dev/version']}")
-actual_environment=$(kubectl -n "$namespace" get deployment yirentk -o "jsonpath={.metadata.annotations['yirentk\.dev/environment']}")
-actual_domain=$(kubectl -n "$namespace" get deployment yirentk -o "jsonpath={.metadata.annotations['yirentk\.dev/domain']}")
-actual_backend=$(kubectl -n "$namespace" get deployment yirentk -o "jsonpath={.metadata.annotations['yirentk\.dev/backend']}")
+actual_sha=$(kubectl -n "$namespace" get deployment yirentk -o 'jsonpath={.metadata.annotations.yirentk\.dev/source-sha}')
+actual_version=$(kubectl -n "$namespace" get deployment yirentk -o 'jsonpath={.metadata.annotations.yirentk\.dev/version}')
+actual_environment=$(kubectl -n "$namespace" get deployment yirentk -o 'jsonpath={.metadata.annotations.yirentk\.dev/environment}')
+actual_domain=$(kubectl -n "$namespace" get deployment yirentk -o 'jsonpath={.metadata.annotations.yirentk\.dev/domain}')
+actual_backend=$(kubectl -n "$namespace" get deployment yirentk -o 'jsonpath={.metadata.annotations.yirentk\.dev/backend}')
 
 require_equal image "$actual_image" "$expected_image"
 require_equal source_sha "$actual_sha" "$expected_sha"

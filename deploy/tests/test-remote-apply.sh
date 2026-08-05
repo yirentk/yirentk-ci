@@ -63,23 +63,23 @@ if [[ "$args" == *"get deployment yirentk"* && "$args" == *"containers"*"image"*
   exit 0
 fi
 
-if [[ "$args" == *"get deployment yirentk"* && "$args" == *"source-sha"* ]]; then
+if [[ "$args" == *"get deployment yirentk"* && "$args" == *"jsonpath={.metadata.annotations.yirentk\\.dev/source-sha}"* ]]; then
   printf "%s" "$EXPECTED_SHA"
   exit 0
 fi
-if [[ "$args" == *"get deployment yirentk"* && "$args" == *"version"* ]]; then
+if [[ "$args" == *"get deployment yirentk"* && "$args" == *"jsonpath={.metadata.annotations.yirentk\\.dev/version}"* ]]; then
   printf "%s" "$EXPECTED_VERSION"
   exit 0
 fi
-if [[ "$args" == *"get deployment yirentk"* && "$args" == *"environment"* ]]; then
+if [[ "$args" == *"get deployment yirentk"* && "$args" == *"jsonpath={.metadata.annotations.yirentk\\.dev/environment}"* ]]; then
   printf "test"
   exit 0
 fi
-if [[ "$args" == *"get deployment yirentk"* && "$args" == *"domain"* ]]; then
+if [[ "$args" == *"get deployment yirentk"* && "$args" == *"jsonpath={.metadata.annotations.yirentk\\.dev/domain}"* ]]; then
   printf "yirentk.askuy.com"
   exit 0
 fi
-if [[ "$args" == *"get deployment yirentk"* && "$args" == *"backend"* ]]; then
+if [[ "$args" == *"get deployment yirentk"* && "$args" == *"jsonpath={.metadata.annotations.yirentk\\.dev/backend}"* ]]; then
   printf "kubernetes-k3s"
   exit 0
 fi
