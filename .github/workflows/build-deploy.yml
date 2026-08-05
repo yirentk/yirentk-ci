@@ -207,7 +207,7 @@ jobs:
         run: |
           set -euo pipefail
           ssh '${{ vars.YIRENTK_SERVER_USER }}@${{ vars.YIRENTK_SERVER_HOST }}' \
-            "bash '${{ steps.revision.outputs.remote_dir }}/remote-apply.sh' '${{ steps.revision.outputs.remote_dir }}' '$K8S_NAMESPACE' '${{ vars.YIRENTK_HOST_PORT }}'"
+            "bash '${{ steps.revision.outputs.remote_dir }}/remote-apply.sh' '${{ steps.revision.outputs.remote_dir }}' '$K8S_NAMESPACE' '${{ vars.YIRENTK_HOST_PORT }}' '${{ steps.revision.outputs.image_ref }}' '${{ steps.revision.outputs.actual_version }}' '${{ steps.revision.outputs.actual_sha }}'"
 
       - name: Check fixed test health endpoint
         id: external_health
