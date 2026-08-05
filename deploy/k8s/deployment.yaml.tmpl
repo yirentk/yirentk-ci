@@ -3,6 +3,12 @@ kind: Deployment
 metadata:
   name: yirentk
   namespace: yirentk
+  annotations:
+    yirentk.dev/source-sha: "__SOURCE_SHA__"
+    yirentk.dev/version: "__SOURCE_VERSION__"
+    yirentk.dev/environment: "__ENVIRONMENT__"
+    yirentk.dev/domain: "__TARGET_DOMAIN__"
+    yirentk.dev/backend: "__BACKEND__"
 spec:
   replicas: 1
   revisionHistoryLimit: 3
@@ -13,6 +19,12 @@ spec:
       app: yirentk
   template:
     metadata:
+      annotations:
+        yirentk.dev/source-sha: "__SOURCE_SHA__"
+        yirentk.dev/version: "__SOURCE_VERSION__"
+        yirentk.dev/environment: "__ENVIRONMENT__"
+        yirentk.dev/domain: "__TARGET_DOMAIN__"
+        yirentk.dev/backend: "__BACKEND__"
       labels:
         app: yirentk
     spec:

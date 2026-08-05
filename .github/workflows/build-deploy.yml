@@ -162,7 +162,14 @@ jobs:
             "$AUTH_SECRET" \
             "$DATABASE_DSN" \
             "$MODEL_BASE_URL" \
-            "$MODEL_API_KEY"
+            "$MODEL_API_KEY" \
+            '${{ steps.revision.outputs.actual_sha }}' \
+            '${{ steps.revision.outputs.actual_version }}' \
+            "$EXPECTED_ENVIRONMENT" \
+            "$EXPECTED_TARGET_DOMAIN" \
+            "$EXPECTED_TARGET_HOST" \
+            "$EXPECTED_BACKEND" \
+            "$K8S_NAMESPACE"
 
       - name: Install SSH key
         env:
