@@ -1,0 +1,36 @@
+name: Verify Test Deployment Guardrails
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout CI repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify test deployment guardrails
+        run: |
+          set -euo pipefail
+          bash deploy/tests/test-source-contract.sh
+          node --test deploy/tests/workflow-contract.test.mjs
+          node deploy/scripts/verify-workflow-contract.mjs
+          bash deploy/tests/test-render-bundle.sh
+          bash deploy/tests/test-remote-apply.sh
+          git diff --check
