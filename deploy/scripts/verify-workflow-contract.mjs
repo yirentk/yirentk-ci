@@ -31,6 +31,10 @@ const requiredContracts = [
     "fixed test port verification is required",
   ],
   [
+    "--build-arg GOPROXY=https://proxy.golang.org,direct",
+    "GitHub-runner Go module proxy override is required",
+  ],
+  [
     "CONFIGURED_SERVER_HOST: ${{ vars.YIRENTK_SERVER_HOST }}",
     "server host variable must be isolated as validation data",
   ],

@@ -55,6 +55,26 @@ test("receiver workflow does not continue after external health failure", () => 
   );
 });
 
+test("image builds use the GitHub-runner Go module proxy", () => {
+  assert.match(
+    workflowSource,
+    /--build-arg GOPROXY=https:\/\/proxy\.golang\.org,direct/,
+  );
+});
+
+test("workflow validation rejects removal of the Go module proxy override", () => {
+  assert.throws(
+    () =>
+      validateWorkflowSource(
+        workflowSource.replace(
+          "--build-arg GOPROXY=https://proxy.golang.org,direct",
+          "--no-cache",
+        ),
+      ),
+    /Go module proxy/i,
+  );
+});
+
 test("server target variables are read once and never interpolated into run scripts", () => {
   for (const name of [
     "YIRENTK_SERVER_HOST",
