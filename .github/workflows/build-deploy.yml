@@ -135,6 +135,7 @@ jobs:
           mkdir -p "$RELEASE_ROOT"
 
           docker build \
+            --build-arg GOPROXY=https://proxy.golang.org,direct \
             --tag '${{ steps.revision.outputs.image_ref }}' \
             source
 
