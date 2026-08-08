@@ -67,6 +67,10 @@ assert_annotation_twice "$deployment" 'yirentk.dev/version: "2.0.0-dev.0"'
 assert_annotation_twice "$deployment" 'yirentk.dev/environment: "test"'
 assert_annotation_twice "$deployment" 'yirentk.dev/domain: "yirentk.askuy.com"'
 assert_annotation_twice "$deployment" 'yirentk.dev/backend: "kubernetes-k3s"'
+grep -Fq 'mountPath: /app/output' "$deployment"
+grep -Fq 'subPath: output' "$deployment"
+grep -Fq 'mountPath: /app/archive' "$deployment"
+grep -Fq 'subPath: archive' "$deployment"
 
 assert_rejected_without_bundle production 18.141.191.80 2.0.0-dev.0 production yirentk.askuy.com 18.141.191.80
 assert_rejected_without_bundle production-domain 18.141.191.80 2.0.0-dev.0 test 11tk.papain.net 18.141.191.80

@@ -43,6 +43,12 @@ spec:
               subPath: config.toml
             - name: data
               mountPath: /app/data
+            - name: data
+              mountPath: /app/output
+              subPath: output
+            - name: data
+              mountPath: /app/archive
+              subPath: archive
           readinessProbe:
             httpGet:
               path: /api/healthz

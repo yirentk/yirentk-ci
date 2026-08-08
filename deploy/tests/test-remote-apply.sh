@@ -44,6 +44,12 @@ write_mock kubectl '
 printf "kubectl %s\n" "$*" >> "$MOCK_LOG"
 
 args="$*"
+if [[ "$args" == *"get secret yirentk-config"* ]]; then
+  if [ "${MOCK_CONFIG_EXISTS:-1}" == "1" ]; then
+    exit 0
+  fi
+  exit 1
+fi
 if [[ "$args" == *"create secret generic"* ]]; then
   printf "apiVersion: v1\nkind: Secret\n"
   exit 0
@@ -106,6 +112,7 @@ run_case() {
     MOCK_LOG="$log_file" \
     MOCK_STATE="$state_dir" \
     MOCK_ROLLOUT_FAIL="$rollout_fail" \
+    MOCK_CONFIG_EXISTS=1 \
     PREVIOUS_IMAGE="$previous_image" \
     EXPECTED_IMAGE="$expected_image" \
     EXPECTED_SHA="$expected_sha" \
@@ -121,6 +128,10 @@ run_case() {
 
 success_log="$tmp_root/success.log"
 run_case success 0
+if grep -Fq "create secret generic yirentk-config" "$success_log"; then
+  echo "existing runtime config was unexpectedly replaced" >&2
+  exit 1
+fi
 if grep -Fq "set image deployment/yirentk" "$success_log"; then
   echo "successful rollout unexpectedly invoked rollback" >&2
   exit 1

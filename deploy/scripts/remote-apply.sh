@@ -43,10 +43,14 @@ sudo k3s ctr images import "$release_dir/yirentk-image.tar"
 
 kubectl apply -f "$release_dir/namespace.yaml"
 
-kubectl -n "$namespace" create secret generic yirentk-config \
-  --from-file="config.toml=$release_dir/config.toml" \
-  --dry-run=client \
-  -o yaml | kubectl apply -f -
+if kubectl -n "$namespace" get secret yirentk-config >/dev/null 2>&1; then
+  echo "preserving existing yirentk-config; runtime test configuration is not replaced by image deployment"
+else
+  kubectl -n "$namespace" create secret generic yirentk-config \
+    --from-file="config.toml=$release_dir/config.toml" \
+    --dry-run=client \
+    -o yaml | kubectl apply -f -
+fi
 
 kubectl apply -f "$release_dir/pvc.yaml"
 kubectl apply -f "$release_dir/service.yaml"
