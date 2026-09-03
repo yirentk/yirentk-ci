@@ -95,7 +95,16 @@ require_equal backend "$actual_backend" kubernetes-k3s
 check_health() {
   local url="$1"
   local body
-  body=$(curl --fail --silent --show-error "$url")
+  # The application intentionally redirects HTTP to HTTPS. Follow that
+  # redirect for both the host-port probe and the public probe; otherwise a
+  # successful rollout is misclassified as a JSON parse failure on the HTML
+  # 308 response. The host-port certificate is not issued for 127.0.0.1, so
+  # only that local probe needs -k.
+  local -a curl_args=(--fail --silent --show-error --location)
+  if [[ "$url" == http://127.0.0.1:* || "$url" == https://127.0.0.1:* ]]; then
+    curl_args+=(--insecure)
+  fi
+  body=$(curl "${curl_args[@]}" "$url")
   python3 -c 'import json, sys; body = json.loads(sys.argv[1]); raise SystemExit(0 if body.get("ok") is True else 1)' "$body"
 }
 
