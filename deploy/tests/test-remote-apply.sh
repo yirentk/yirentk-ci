@@ -136,8 +136,8 @@ if grep -Fq "set image deployment/yirentk" "$success_log"; then
   echo "successful rollout unexpectedly invoked rollback" >&2
   exit 1
 fi
-grep -Fq "curl --fail --silent --show-error --location --insecure http://127.0.0.1:29011/api/healthz" "$success_log"
-grep -Fq "curl --fail --silent --show-error --location https://yirentk.askuy.com/api/healthz" "$success_log"
+grep -Fq "curl --fail --silent --show-error --header X-Forwarded-Proto: https http://127.0.0.1:29011/api/healthz" "$success_log"
+grep -Fq "curl --fail --silent --show-error https://yirentk.askuy.com/api/healthz" "$success_log"
 
 failure_log="$tmp_root/failure.log"
 if run_case failure 1; then
